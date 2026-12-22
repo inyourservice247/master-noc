@@ -1,8 +1,8 @@
 # Master NOC dashboard workflow
 
-[GitHub repository](https://github.com/inyourservice247/master-noc) · [Dashboard prototype](https://github.com/inyourservice247/master-noc/blob/main/Dashboard.html) · [Editable Word workflow](https://github.com/inyourservice247/master-noc/blob/main/Dashboard-Workflow.docx)
+[GitHub repository](https://github.com/inyourservice247/master-noc) · [Dashboard prototype](https://inyourservice247.github.io/master-noc/) · [Editable Word workflow](https://inyourservice247.github.io/master-noc/Dashboard-Workflow.docx)
 
-Download Dashboard.html and open it in a browser. GitHub displays the source. The prototype runs offline with 44 fictional applications. It does not connect to CDSCO or office records.
+Open the dashboard prototype in your browser without signing in. For offline use, download Dashboard.html. The prototype runs offline with 44 fictional applications. It does not connect to CDSCO or office records.
 
 ![Expanded dashboard](Dashboard.png)
 
