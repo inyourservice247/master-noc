@@ -10,7 +10,7 @@ Open the dashboard prototype in your browser without signing in. For offline use
 On launch, load accessible companies and saved application records. Calculate pending days, remaining quantities, counts and priorities. Open Needs attention and restore the previous sidebar preference. In production, display the time of the last successful portal check. Opening the dashboard should not initiate a portal session.
 
 ## 02   Navigate and search
-Toggle the maroon sidebar between labelled and icon-only views. Hover for names. Keep the current filters while resizing. The menu provides Dashboard, Applications, Tracking, Documents, Tools, Commercial, Reports and Settings.
+Toggle the maroon sidebar between labelled and icon-only views. Hover for names. Keep the current filters while resizing. The menu provides Dashboard, Applications, Tracking, Tools, Commercial and Settings.
 
 ![Collapsed dashboard](Dashboard-compact.png)
 
