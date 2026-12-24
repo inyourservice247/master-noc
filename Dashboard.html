@@ -27,7 +27,17 @@ let data=[];const fmt=x=>x.toLocaleString('en-IN'),co=i=>company.options[1+i%3].
 function add(i,s,t,qty,days,total=0,used=0){let id=29+i+(s==2?(used?'.2':'.1'):'');data.push({i,id,s,t,qty,days,total,used,pending:s==2&&[0,2,3].includes(t)?qty:0,company:co(i),name:products[i],file:[4,5].includes(t)?'':'DUALUSE/'+(s==1?'FS':'STEP2')+'/2026/'+id,noc:t>=6?'NOC-26-'+id:''})}
 let states=[0,0,3,2,6,4,0,1,2,3,2,2,0,5,2,6,3,2,2,0,4,6,2,2,2,2,2,2];
 states.forEach((t,i)=>{let s=[0,2,4,6,8,10,12,15,16,18,21,22,24].includes(i)?2:1,qty=[2000,2000,2500,8000,3000,1500,1200,500,1800,4000][i]||500*(1+i%9),days=[12,9,7,17,3,5,6,8,16,4,11,10,5,1,9,4,2,8,7,3,2,2,6,5,4,3,2,1][i],total=s===2?(i===0?6000:qty*3):0;add(i,s,t,qty,days,total);if(s===2){add(i,1,7,total,days+18,total);let p=data.at(-1);p.pending=[0,2,3].includes(t)?qty:0;p.used=t===6?qty:0;if(t===6)data.at(-2).used=qty}})
-products.push('Sodium Bicarbonate','Dextrin');add(28,1,7,8000,28,8000);add(29,1,8,4500,50,4500,4500);add(29,2,8,4500,32,4500,4500);let view='focus',card=-1,page=0,sort=0,filtered=[],size=7;
+products.push('Sodium Bicarbonate','Dextrin');add(28,1,7,8000,28,8000);add(29,1,8,4500,50,4500,4500);add(29,2,8,4500,32,4500,4500);
+for(const [i,extra] of [[4,[[6,1500,1]]],[15,[[6,500,2],[2,1000,1]]],[21,[[6,750,1],[0,500,0]]]]){
+ const p=data.find(r=>r.i===i&&r.s===1)
+ extra.forEach(([t,qty,days],j)=>{
+ const id=p.id+'.'+(j+2)
+ data.push({...p,id,s:2,t,qty,days,file:'DUALUSE/STEP2/2026/'+id,noc:t>=6?'NOC-26-'+id:''})
+ if(t>=6)p.used+=qty;else p.pending+=qty
+ })
+ data.filter(r=>r.i===i).forEach(r=>{r.used=p.used;r.pending=p.pending})
+}
+let view='focus',card=-1,page=0,sort=0,filtered=[],size=7;
 const palette=i=>'--c:'+colors[i].split(' ')[0]+';--b:'+colors[i].split(' ')[1],balance=r=>r.total-r.used-(mode.selectedIndex===2?0:r.pending);
 const groups=[r=>true,r=>[0,2,3].includes(r.t),r=>r.t===0,r=>r.t===3,r=>r.t>=6,r=>r.t===1],titles=['Total cases','Pending','Query raised','Query replied','Approved','Rejected'];
 function setView(v,c=-1){view=v;card=c;page=0;render()}
@@ -87,9 +97,57 @@ const appView=document.createElement('div');appView.id='applications';appView.hi
 const dash=document.querySelector('.content'),byId=id=>data.find(x=>x.id==id),badge=r=>'<span class="pill" style="'+palette(r.t)+'">'+reasons[r.t]+'</span>';
 let selectedCase='29',caseStep=0,activeCaseTab=0
 const docsets=[[],['Cover letter / IRF','Sales contract','Legal undertaking','End-use flowchart','FSSAI licence','Technical literature','Previous quantity reconciliation','Declaration letter'],['Covering letter','Product label','Certificate of analysis','Invoice','Bill of Entry']]
-const parents=data.slice().sort((a,b)=>a.i-b.i||a.s-b.s)
+const rank=r=>({4:-3,15:-2,21:-1}[r.i]??r.i),parents=data.slice().sort((a,b)=>rank(a)-rank(b)||a.s-b.s)
 let caseHidden=false
-const expanded=new Set([0])
+const expanded=new Set([4,15,21])
+const chosenCases=new Set(),drafts=new Map()
+const shipments=r=>data.filter(x=>x.i===r.i&&x.s===2)
+function balanceAfter(x){
+ const list=shipments(x)
+ return x.total-list.slice(0,list.indexOf(x)+1).reduce((n,c)=>n+([1,4,5].includes(c.t)?0:c.qty),0)
+}
+function checkBox(r){
+ return r.file?`<input class=pick type=checkbox aria-label="Select case ${r.id}" title="Select for status check" ${chosenCases.has(r.id)?'checked':''} onchange="pickCase('${r.id}',this.checked)">`:''
+}
+function pickCase(id,yes){
+ if(yes)chosenCases.add(id);else chosenCases.delete(id)
+ document.querySelector('#batchBtn').textContent='Check status ('+chosenCases.size+')'
+ document.querySelector('#batchBtn').disabled=!chosenCases.size
+}
+function batchPreview(){
+ let selected=data.filter(r=>chosenCases.has(r.id))
+ show('Status check · '+selected.length+' selected','<p>Sample results from the demo records. No live portal request.</p>'+[...new Set(selected.map(r=>r.company))].map(c=>'<h3>'+c+'</h3>'+selected.filter(r=>r.company===c).map(r=>`<div class=line><span>#${r.id} · ${r.name}<small style="display:block">${r.file}</small></span>${badge(r)}</div>`).join('')).join('')+'<button onclick="chosenCases.clear();dlg.close();showCases()">Clear selection</button>')
+}
+function shipPanel(r){
+ const p=r.s===1?r:parentOf(r),kids=shipments(p)
+ if(!kids.length)return ''
+ const available=p.total-p.used-p.pending,prior=kids.filter(x=>x.t>=6).at(-1)
+ return `<div class=shipbox><div class="row spread"><b>Step 1 #${p.id} · ${fmt(available)} / ${fmt(p.total)} kg available</b>${prior&&available>0?`<button class=act onclick="util('${prior.id}')">${drafts.has(prior.id)?'Review draft':'Next Step 2'} · 80% utilisation →</button>`:''}</div><div class=balanceBar><i style="width:${100*p.used/p.total}%"></i><i style="width:${100*p.pending/p.total}%"></i></div><div class="row spread"><small>${fmt(p.used)} kg approved in Step 2</small><small>${fmt(p.pending)} kg pending</small></div><div class=ships>${kids.map(x=>`<button class="${x===r?'here':''}" title="${reasons[x.t]}" onclick="related('${x.id}')">${x.t>=6?'✓ ':''}#${x.id} · ${fmt(x.qty)} kg</button>`).join('')}</div></div>`
+}
+function util(id){
+ const x=byId(id),p=parentOf(x),max=p.total-p.used-p.pending,d=drafts.get(id)||{},limit=x.qty*.8
+ show('80% utilisation · #'+id,`<p>${x.name} · Previous approved shipment <b>${fmt(x.qty)} kg</b><br>Parent #${p.id} · <b>${fmt(max)} kg available</b> for another shipment</p>
+ <div class=callout>Proposed workflow · Demo assumption — 80% of shipment #${id} is <b>${fmt(limit)} kg</b>. Portal fields and calculation basis still need confirmation.</div>
+ <form id=utilForm><label>Quantity utilised from #${id} (kg)<input type=number step=any required min=0 max=${x.qty} id=usedQty value="${d.used??''}" placeholder="Enter utilised quantity"></label><div id=ratio role=status></div>
+ <label>Proposed next Step 2 quantity (kg)<input type=number step=any required min=0 max=${max} id=nextQty value="${d.next??''}" placeholder="Up to ${fmt(max)} kg"></label>
+ <button class=primary>Review portal draft</button></form><p class=muted>Sample values only. No portal submission or balance change.</p>`)
+ const used=document.getElementById('usedQty'),next=document.getElementById('nextQty'),msg=document.getElementById('ratio')
+ function update(){
+ const v=used.valueAsNumber
+ msg.textContent=used.value===''?'Enter a quantity to calculate utilisation.':!used.validity.valid?'Check the quantity against the approved shipment.':(v*100/x.qty).toFixed(2)+'% utilised · '+(v>=limit?'80% reached':fmt(limit-v)+' kg short of 80%')
+ msg.style.color=v>=limit&&used.validity.valid?'#326043':'#885329'
+ next.setCustomValidity(next.valueAsNumber<=0?'Enter a positive shipment quantity.':'')
+ }
+ used.oninput=next.oninput=update;update()
+ document.getElementById('utilForm').onsubmit=e=>{
+ e.preventDefault()
+ const v=used.valueAsNumber,n=next.valueAsNumber
+ drafts.set(id,{used:v,next:n})
+ show('Portal draft · #'+id,`<p>Previous NOC · ${x.noc}<br>${x.name} · ${x.company}</p><div class=line>Utilisation<b>${fmt(v)} / ${fmt(x.qty)} kg</b></div><div class=line>80% comparison<b>${v>=limit?'Reached':'Below 80%'}</b></div><div class=line>Next shipment<b>${fmt(n)} kg</b></div><div class=line>Projected parent balance<b>${fmt(max-n)} kg</b></div><p>Sample draft only. Review the supporting data on the website before applying for the next Step 2. This draft is held until you refresh.</p><div class=row><button onclick="util('${id}')">Edit</button><button class=primary onclick="dlg.close();related('${id}');activeCaseTab=3;caseDetail()">View Portal tab</button></div>`)
+ caseDetail()
+ }
+}
+
 function toggleFiles(){
  caseHidden=!caseHidden
  document.querySelector('.split').classList.toggle('hiddenFiles',caseHidden)
@@ -103,18 +161,18 @@ function toggleParent(i){
 function tree(rows){
  return rows.map(r=>{
  const kids=rows.filter(x=>x.s===2&&x.i===r.i),nest=r.s===2&&rows.some(x=>x.s===1&&x.i===r.i)
- const child=x=>`<button class="caseItem child ${selectedCase===x.id?'current':''}" onclick="openCase('${x.id}')"><div class=row><b>Step 2 · #${x.id}</b>${badge(x)}</div><small>${fmt(x.qty)} kg · Shipment for #${x.id.split('.')[0]}</small></button>`
+ const child=x=>`<div class=shipLeaf><button class="caseItem child ${selectedCase===x.id?'current':''}" onclick="openCase('${x.id}')"><div class=row><b>Step 2 · #${x.id}</b>${x.t>=6?'<span class=pill style="'+palette(6)+'">✓ Approved</span>':badge(x)}</div><small>${fmt(x.qty)} kg · ${fmt(balanceAfter(x))} kg left</small></button>${checkBox(x)}</div>`
  if(nest)return ''
  const open=kids.length&&expanded.has(r.i)
- return `<div class="branch ${open?'open':''}"><button class=folderBtn ${kids.length?'':'disabled'} aria-expanded="${!!open}" aria-label="Toggle shipments for #${r.id}" title="${open?'Hide':'Show'} shipments" onclick="toggleParent(${r.i})"><span class=caret>${kids.length?'›':''}</span>${icon('folder')}</button><button class="caseItem ${selectedCase===r.id?'current':''}" onclick="openCase('${r.id}')"><div class=row><b>#${r.id} · Step ${r.s}</b>${badge(r)}</div><strong>${r.name}</strong><small>${r.company} · ${fmt(r.qty)} kg</small>${kids.length?`<small style="color:#852849;margin-top:5px">${kids.length} shipment${kids.length>1?'s':''}</small>`:r.s===2?'<small>Parent #'+r.id.split('.')[0]+'</small>':''}</button>${open?'<div class=kids>'+kids.map(child).join('')+'</div>':''}</div>`
+ return `<div class="branch ${open?'open':''}"><button class=folderBtn ${kids.length?'':'disabled'} aria-expanded="${!!open}" aria-label="Toggle shipments for #${r.id}" title="${open?'Hide':'Show'} shipments" onclick="toggleParent(${r.i})"><span class=caret>${kids.length?'›':''}</span>${icon('folder')}</button><button class="caseItem ${selectedCase===r.id?'current':''}" onclick="openCase('${r.id}')"><div class=row><b>#${r.id} · Step ${r.s}</b>${badge(r)}</div><strong>${r.name}</strong><small>${r.company} · ${fmt(r.qty)} kg</small>${kids.length?`<small style="color:#852849;margin-top:5px">${kids.length} shipment${kids.length>1?'s':''} · ${fmt(r.total-r.used-r.pending)} kg left</small>`:r.s===2?'<small>Parent #'+r.id.split('.')[0]+'</small>':''}</button><div class=pickParent style="position:relative">${checkBox(r)}</div>${open?'<div class=kids>'+kids.map(child).join('')+'</div>':''}</div>`
  }).join('')
 }
 function showCases(){
  let rows=parents.filter(r=>(!company.selectedIndex||r.company===company.value)&&(!caseStep||caseStep===r.s)&&[r.id,r.name,r.company,r.file,r.noc].join(' ').toLowerCase().includes(q.value.trim().toLowerCase()))
  if(!rows.some(r=>r.id===selectedCase)&&rows.length){selectedCase=rows[0].id;activeCaseTab=0}
- appView.innerHTML=`<div class="row spread"><div><h1>Applications</h1><div class=sub>Case files, documents and portal actions</div></div><button class=primary onclick="tools('New case')">${icon('plus')} New case</button></div>
+ appView.innerHTML=`<div class="row spread"><div><h1>Applications</h1><div class=sub>Case files, documents and portal actions</div></div><div class=row><button id=batchBtn onclick="batchPreview()" ${chosenCases.size?'':'disabled'}>Check status (${chosenCases.size})</button><button class=primary onclick="tools('New case')">${icon('plus')} New case</button></div></div>
  <div class="split ${caseHidden?'hiddenFiles':''}"><div class=panel><button class=reopen onclick="toggleFiles()" title="Show case files" aria-label="Show case files">${icon('folder')}<span>Case files</span> »</button><div class=casehead><div class="row"><h2>Case files</h2><span class=count>${rows.length}</span><button class=fold onclick="toggleFiles()" title="Hide case files" aria-label="Hide case files">«</button></div><div class=seg>${['All','Step 1','Step 2'].map((x,i)=>`<button class="${caseStep===i?'sel':''}" onclick="caseStep=${i};showCases()">${x}</button>`).join('')}</div></div><div class=caseList style="position:relative">${tree(rows)||'<p class=bar>No matching cases</p>'}</div></div><div class=panel id=casePanel></div></div>`
- if(rows.length){caseDetail();let a=document.querySelector('.current');if(a&&a.offsetTop>590)a.parentNode.scrollTop=a.offsetTop-80}
+ if(rows.length){caseDetail();let a=document.querySelector('.current');if(a){const l=document.querySelector('.caseList'),y=a.getBoundingClientRect().top-l.getBoundingClientRect().top;if(y>570)l.scrollTop=y-80}}
  else document.getElementById('casePanel').innerHTML='<p class=bar>Clear the search or change the step filter.</p>'
 }
 function openCase(id){expanded.add(byId(id).i);let old=document.querySelector('.caseList').scrollTop;selectedCase=id;history.replaceState(null,"","#applications/"+id);activeCaseTab=0;showCases();document.querySelector('.caseList').scrollTop=old}
@@ -149,17 +207,17 @@ function caseDetail(){
  else if(activeCaseTab===2)content=downloadPanel(r)
  else if(activeCaseTab===3)content='<div class="bar muted">Portal details and next action for this application. Sample data only.</div>'+[['Application file',r.file||'Awaiting submission'],['NOC number',r.noc||'Awaiting approval'],['Current status',reasons[r.t]],['Pending days',groups[1](r)?r.days+' days':'—']].map(x=>`<div class="docrow spread">${x[0]}<b>${x[1]}</b></div>`).join('')+`<div class=bar><button onclick="detail(${id})">Review next action</button></div>`
  else content='<div class="bar muted">Recent case events, newest first</div>'+[reasons[r.t],...(submitted?['Application submitted · '+date]:[]),'Case created · '+r.company].map(x=>`<div class=docrow>${icon('clock')}${x}</div>`).join('')
- document.getElementById('casePanel').innerHTML=`<div class=caseInfo><div class="row spread"><div><div class=row><b>Case #${r.id}</b><span class=step>Step ${r.s}</span>${badge(r)}</div><h2>${r.name}</h2><div class=muted>${r.company}</div></div><div class=row>${other?`<button class=linkcase onclick="related('${other.id}')">${r.s===1?'Shipment':'Parent'} #${other.id} →</button>`:''}<button class=primary onclick="${r.t===7||r.t===6?"activeCaseTab=2;caseDetail()":'detail('+id+')'}">${actionName}</button></div></div>
+ document.getElementById('casePanel').innerHTML=`<div class=caseInfo><div class="row spread"><div><div class=row><b>Case #${r.id}</b><span class=step>Step ${r.s}</span>${badge(r)}</div><h2>${r.name}</h2><div class=muted>${r.company}</div></div><div class=row>${other&&(r.s===2||shipments(r).length===1)?`<button class=linkcase onclick="related('${other.id}')">${r.s===1?'Shipment':'Parent'} #${other.id} →</button>`:''}<button class=primary onclick="${r.t===7||r.t===6?"activeCaseTab=2;caseDetail()":'detail('+id+')'}">${actionName}</button></div></div>
  <div class=meta>${[['Quantity',fmt(r.qty)+' kg'],[submitted?'Submitted':'Created',date],['File number',r.file||'—'],[r.s===1?'NOC number':'Parent NOC',(r.s===1?r.noc:other?.noc)||'—']].map(x=>`<div><small>${x[0]}</small><b>${x[1]}</b></div>`).join('')}</div>
  <div class=tabs>${['Ready Docs','Shipper Docs','Download','Portal','History'].map((x,i)=>`<button class="${activeCaseTab===i?'picked':''}" onclick="activeCaseTab=${i};caseDetail()">${icon(['logo','folder','download','grid','clock'][i])}${x}</button>`).join('')}</div></div>
- <div class="call ${r.t===0?'':'good'}">${info}</div>${content}<div class="casefoot row spread"><small>Demo case · No live submissions</small><button onclick="show('Case files','<p>Sample folder for case #${r.id}. Original documents and prepared PDFs are kept separately.</p>')">${icon('folder')} Case folder</button></div>`
+ ${shipPanel(r)}${r.s===1&&shipments(r).length?'':`<div class="call ${r.t===0?'':'good'}">${info}</div>`}${activeCaseTab===3&&drafts.has(r.id)?`<div class="bar callout">Utilisation draft · ${fmt(drafts.get(r.id).used)} kg utilised · ${fmt(drafts.get(r.id).next)} kg proposed · Not submitted</div>`:''}${content}<div class="casefoot row spread"><small>Demo case · No live submissions</small><button onclick="show('Case files','<p>Sample folder for case #${r.id}. Original documents and prepared PDFs are kept separately.</p>')">${icon('folder')} Case folder</button></div>`
 }
 function sampleFile(x,flag,missing){let r=byId(selectedCase);show(x,'<p>Case #'+r.id+' · '+r.name+' · '+fmt(r.qty)+' kg</p><p>'+(missing?'Prepare this document before submission.':flag?'Check the batch number against the shipment label before attaching a corrected certificate.':'Sample document reference. No customer file is attached.')+'</p>')}
 function route(){
  const [routeName,id]=location.hash.slice(1).split('/'),on=routeName==='applications'
  appView.hidden=!on;dash.hidden=on
  document.querySelectorAll('.nav').forEach((b,i)=>b.classList.toggle('active',i===(on?1:0)))
- if(on){q.value='';caseStep=0;activeCaseTab=0;selectedCase=byId(id)?.id||'29';expanded.add(byId(selectedCase).i);showCases()}else render()
+ if(on){q.value='';caseStep=0;activeCaseTab=0;selectedCase=byId(id)?.id||'33';expanded.add(byId(selectedCase).i);showCases()}else render()
 }
 q.addEventListener('input',()=>{if(!appView.hidden)showCases()})
 company.addEventListener('change',()=>{if(!appView.hidden)showCases()})
@@ -217,3 +275,7 @@ const syncHeader=()=>{const left=document.querySelector('.casehead'),right=docum
 new MutationObserver(syncHeader).observe(appView,{childList:true,subtree:true})
 window.addEventListener('resize',syncHeader);syncHeader()
 </script>
+<style>
+.pickParent>.pick,.shipLeaf>.pick{position:absolute;right:12px;bottom:12px;width:16px;height:16px;accent-color:var(--gold);cursor:pointer;z-index:1}
+.shipLeaf{position:relative;padding:0 0 7px}.kids:before{display:none}.shipLeaf:before{content:'';position:absolute;left:-15px;top:0;width:15px;height:50%;border-left:2px solid #bf9d62;border-bottom:2px solid #bf9d62;border-radius:0 0 0 7px}.shipLeaf:not(:last-child):after{content:'';position:absolute;left:-15px;top:45%;bottom:0;border-left:2px solid #bf9d62}.shipLeaf>.pick{right:8px;bottom:14px}.shipLeaf small{padding-right:18px}.kids{padding-bottom:1px}.branch .caseItem small{padding-right:18px}.branch .caseItem.child small{font-size:11px}.shipbox{margin:14px 20px;background:#fcf9f2;border:1px solid #e6d6bb;padding:12px 15px;border-radius:8px;color:var(--tone);font-size:13px}.balanceBar{display:flex;height:6px;overflow:hidden;border-radius:6px;background:#e7e2da;margin:10px 0 6px}.balanceBar i{background:#365677}.balanceBar i+i{background:#c39c55}.ships{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.ships button{padding:6px 9px;font-size:12px}.ships .here{color:white;background:var(--tone)}#utilForm label{display:block;margin:16px 0 6px;font-weight:600}#utilForm input{display:block;margin-top:7px;width:100%;cursor:text}#utilForm button{margin-top:20px}.callout{padding:12px;background:#f7efdc;border-radius:8px;line-height:1.5}#ratio{font-size:13px}.caseList{height:700px}.pick:focus-visible{outline:2px solid var(--gold)}
+</style>
