@@ -65,9 +65,9 @@ function caseLink(r){
  return `<div class="family"><button onclick="openLinked('${p.id}')">${icon('folder')}<span>Step 1 · Case #${p.id}<small>${p.name} · ${fmt(p.qty)} kg · ${p.noc||'NOC pending'}</small></span><em>Open parent →</em></button><button onclick="openLinked('${r.id}')"><span>Step 2 · Shipment #${r.id}<small>${fmt(r.qty)} kg · ${reasons[r.t]}</small></span><em>Open shipment →</em></button></div>`
 }
 function openLinked(id){dlg.close();caseHidden=false;location.hash='applications/'+id;route()}
-function detail(i){let r=data[i],line=(a,b,c=false)=>'<div class="line '+(c?'chosen':'')+'">'+a+'<b>'+b+'</b></div>';show('#'+r.id+' · '+r.name,'<p>'+r.company+' · Step '+r.s+' · '+fmt(r.qty)+' kg</p>'+caseLink(r)+line('Status',reasons[r.t])+line('File number',r.file||'Not submitted')+(r.total?'<p><b>Compare remaining quantity (kg)</b></p>'+line('Split view',fmt(r.total-r.used-r.pending)+' available · '+fmt(r.pending)+' pending · '+fmt(r.total)+' total',!mode.selectedIndex)+line('Deduct on submission',fmt(r.total-r.used-r.pending)+' / '+fmt(r.total),mode.selectedIndex===1)+line('Deduct on approval',fmt(r.total-r.used)+' / '+fmt(r.total),mode.selectedIndex===2):'<p>Balance appears after Step 1 approval.</p>')+'<p><b>'+action(r)+'</b> — '+(action(r)==='Create Step 2'?'Open a shipment under this parent NOC.':['Review the query and attach supporting documents before replying.','Inspect the rejection notice and decide how to proceed.','Look up the file in the submitted, approved and rejected lists.','Check whether the authority has responded.','Complete the missing checklist attachments.','Review the application before submission.','Save the approved NOC against this case.','Open the saved PDF.','Review the completed application.'][r.t])+'</p><small>Preview only. No portal action is taken.</small>')}
-function menu(i){if(i===1){location.hash='applications';route()}else if(i===0||i===2){location.hash='dashboard';resetAll();route()}else tools(names[i])}
-function tools(t){let a={'New case':['Create Step 1','Create Step 2'],Tools:['E-Waybill','Label editor','Reconciliation','Stamping','Blur text','Memo'],Commercial:['Purchase orders','Sales invoices','Purchase invoices'],Settings:['Companies','Templates','Storage']}[t];show(t,'<p>Dashboard preview only. '+(a?'These shortcuts show the proposed navigation.':'A live check would refresh the matching applications on the portal.')+'</p>'+(a||[]).map(x=>'<button onclick="dh.textContent=this.textContent;body.innerHTML=\'<p>This module is outside the dashboard preview.</p>\'">'+x+'</button>').join(''))}
+function detail(i){if(isDraft(data[i]))return openLinked(data[i].id);if(action(data[i])==='Create Step 2')return nextCase(data[i].id);let r=data[i],line=(a,b,c=false)=>'<div class="line '+(c?'chosen':'')+'">'+a+'<b>'+b+'</b></div>';show('#'+r.id+' · '+r.name,'<p>'+r.company+' · Step '+r.s+' · '+fmt(r.qty)+' kg</p>'+caseLink(r)+line('Status',reasons[r.t])+line('File number',r.file||'Not submitted')+(r.total?'<p><b>Compare remaining quantity (kg)</b></p>'+line('Split view',fmt(r.total-r.used-r.pending)+' available · '+fmt(r.pending)+' pending · '+fmt(r.total)+' total',!mode.selectedIndex)+line('Deduct on submission',fmt(r.total-r.used-r.pending)+' / '+fmt(r.total),mode.selectedIndex===1)+line('Deduct on approval',fmt(r.total-r.used)+' / '+fmt(r.total),mode.selectedIndex===2):'<p>Balance appears after Step 1 approval.</p>')+'<p><b>'+action(r)+'</b> — '+(action(r)==='Create Step 2'?'Open a shipment under this parent NOC.':['Review the query and attach supporting documents before replying.','Inspect the rejection notice and decide how to proceed.','Look up the file in the submitted, approved and rejected lists.','Check whether the authority has responded.','Complete the missing checklist attachments.','Review the application before submission.','Save the approved NOC against this case.','Open the saved PDF.','Review the completed application.'][r.t])+'</p><small>Preview only. No portal action is taken.</small>')}
+function menu(i){if(i===1){location.hash='applications';route()}else if(i===0||i===2){location.hash=i===2?'tracking':'dashboard';resetAll();route()}else tools(names[i])}
+function tools(t){if(t==='New case')return chooseParent();let a={'New case':['Create Step 1','Create Step 2'],Tools:['E-Waybill','Label editor','Reconciliation','Stamping','Blur text','Memo'],Commercial:['Purchase orders','Sales invoices','Purchase invoices'],Settings:['Companies','Templates','Storage']}[t];show(t,'<p>Dashboard preview only. '+(a?'These shortcuts show the proposed navigation.':'A live check would refresh the matching applications on the portal.')+'</p>'+(a||[]).map(x=>'<button onclick="dh.textContent=this.textContent;body.innerHTML=\'<p>This module is outside the dashboard preview.</p>\'">'+x+'</button>').join(''))}
 q.oninput=()=>setView('all');[company,step,period,mode,remaining,age,statusFilter].forEach(x=>x.onchange=()=>{page=0;if(x===statusFilter||x===remaining){view='all';card=-1}render()});render()
 
 const toggleButton=document.getElementById('toggle');
@@ -100,7 +100,10 @@ const docsets=[[],['Cover letter / IRF','Sales contract','Legal undertaking','En
 const rank=r=>({4:-3,15:-2,21:-1}[r.i]??r.i),parents=data.slice().sort((a,b)=>rank(a)-rank(b)||a.s-b.s)
 let caseHidden=false
 const expanded=new Set([4,15,21])
-const chosenCases=new Set(),drafts=new Map()
+const chosenCases=new Set()
+byId('33.1').utilDone=true
+byId('33.1').events=['80% utilisation completed before #33.2 · 2,400 kg']
+byId('33.2').events=['Previous utilisation recorded for #33.1']
 const shipments=r=>data.filter(x=>x.i===r.i&&x.s===2)
 function balanceAfter(x){
  const list=shipments(x)
@@ -111,43 +114,124 @@ function checkBox(r){
 }
 function pickCase(id,yes){
  if(yes)chosenCases.add(id);else chosenCases.delete(id)
+ if(!trackingView.hidden)return updateTrack()
  document.querySelector('#batchBtn').textContent='Check status ('+chosenCases.size+')'
  document.querySelector('#batchBtn').disabled=!chosenCases.size
 }
 function batchPreview(){
  let selected=data.filter(r=>chosenCases.has(r.id))
- show('Status check · '+selected.length+' selected','<p>Sample results from the demo records. No live portal request.</p>'+[...new Set(selected.map(r=>r.company))].map(c=>'<h3>'+c+'</h3>'+selected.filter(r=>r.company===c).map(r=>`<div class=line><span>#${r.id} · ${r.name}<small style="display:block">${r.file}</small></span>${badge(r)}</div>`).join('')).join('')+'<button onclick="chosenCases.clear();dlg.close();showCases()">Clear selection</button>')
+ show('Status check · '+selected.length+' selected','<p>Sample results from the demo records. No live portal request.</p>'+[...new Set(selected.map(r=>r.company))].map(c=>'<h3>'+c+'</h3>'+selected.filter(r=>r.company===c).map(r=>`<div class=line><span>#${r.id} · ${r.name}<small style="display:block">${r.file}</small></span>${badge(r)}</div>`).join('')).join('')+'<button onclick="chosenCases.clear();dlg.close();trackingView.hidden?showCases():trackRender()">Clear selection</button>')
 }
 function shipPanel(r){
- const p=r.s===1?r:parentOf(r),kids=shipments(p)
- if(!kids.length)return ''
- const available=p.total-p.used-p.pending,prior=kids.filter(x=>x.t>=6).at(-1)
- return `<div class=shipbox><div class="row spread"><b>Step 1 #${p.id} · ${fmt(available)} / ${fmt(p.total)} kg available</b>${prior&&available>0?`<button class=act onclick="util('${prior.id}')">${drafts.has(prior.id)?'Review draft':'Next Step 2'} · 80% utilisation →</button>`:''}</div><div class=balanceBar><i style="width:${100*p.used/p.total}%"></i><i style="width:${100*p.pending/p.total}%"></i></div><div class="row spread"><small>${fmt(p.used)} kg approved in Step 2</small><small>${fmt(p.pending)} kg pending</small></div><div class=ships>${kids.map(x=>`<button class="${x===r?'here':''}" title="${reasons[x.t]}" onclick="related('${x.id}')">${x.t>=6?'✓ ':''}#${x.id} · ${fmt(x.qty)} kg</button>`).join('')}</div></div>`
+ const p=r.s===1?r:parentOf(r),kids=p?shipments(p):[]
+ if(!p||p.t<6)return ''
+ const available=availableFor(p)
+ return `<div class=shipbox><div class="row spread"><b>Step 1 #${p.id} · ${fmt(available)} / ${fmt(p.total)} kg available</b>${available>0?`<button class=act onclick="nextCase('${p.id}')">+ Create Step 2</button>`:''}</div><div class=balanceBar><i style="width:${100*p.used/p.total}%"></i><i style="width:${100*p.pending/p.total}%"></i></div><div class="row spread"><small>${fmt(p.used)} kg approved in Step 2</small><small>${fmt(p.pending)} kg pending</small></div><div class=ships>${kids.map(x=>`<button class="${x===r?'here':''}" title="${reasons[x.t]}" onclick="related('${x.id}')">${x.t>=6?'✓ ':''}#${x.id} · ${fmt(x.qty)} kg</button>`).join('')}</div></div>`
 }
-function util(id){
- const x=byId(id),p=parentOf(x),max=p.total-p.used-p.pending,d=drafts.get(id)||{},limit=x.qty*.8
- show('80% utilisation · #'+id,`<p>${x.name} · Previous approved shipment <b>${fmt(x.qty)} kg</b><br>Parent #${p.id} · <b>${fmt(max)} kg available</b> for another shipment</p>
- <div class=callout>Proposed workflow · Demo assumption — 80% of shipment #${id} is <b>${fmt(limit)} kg</b>. Portal fields and calculation basis still need confirmation.</div>
- <form id=utilForm><label>Quantity utilised from #${id} (kg)<input type=number step=any required min=0 max=${x.qty} id=usedQty value="${d.used??''}" placeholder="Enter utilised quantity"></label><div id=ratio role=status></div>
- <label>Proposed next Step 2 quantity (kg)<input type=number step=any required min=0 max=${max} id=nextQty value="${d.next??''}" placeholder="Up to ${fmt(max)} kg"></label>
- <button class=primary>Review portal draft</button></form><p class=muted>Sample values only. No portal submission or balance change.</p>`)
- const used=document.getElementById('usedQty'),next=document.getElementById('nextQty'),msg=document.getElementById('ratio')
- function update(){
- const v=used.valueAsNumber
- msg.textContent=used.value===''?'Enter a quantity to calculate utilisation.':!used.validity.valid?'Check the quantity against the approved shipment.':(v*100/x.qty).toFixed(2)+'% utilised · '+(v>=limit?'80% reached':fmt(limit-v)+' kg short of 80%')
- msg.style.color=v>=limit&&used.validity.valid?'#326043':'#885329'
- next.setCustomValidity(next.valueAsNumber<=0?'Enter a positive shipment quantity.':'')
- }
- used.oninput=next.oninput=update;update()
+const priorFor=r=>shipments(r).filter(x=>x.t>=6&&Number(x.id.split('.')[1])<Number(r.id.split('.')[1])).at(-1)
+const isDraft=r=>r.s===2&&r.t===5
+const availableFor=p=>+(p.total-p.used-p.pending).toFixed(6)
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+function nextCase(id){
+ const p=byId(id),max=availableFor(p),num=p.id+'.'+(shipments(p).length+1)
+ show('Create Step 2 · #'+num,`<p>${p.name} · Parent #${id} · ${fmt(max)} kg available</p>
+ <form id=utilForm><label>Shipment quantity (kg)<input id=newKg required type=number min=0.001 step=0.001 max="${max}" value="${max}"></label>
+ <p>Creating a case saves a draft only. You can prepare documents now and apply later. No quantity is reserved yet.</p><button class=primary>Create case file</button></form>`)
  document.getElementById('utilForm').onsubmit=e=>{
  e.preventDefault()
- const v=used.valueAsNumber,n=next.valueAsNumber
- drafts.set(id,{used:v,next:n})
- show('Portal draft · #'+id,`<p>Previous NOC · ${x.noc}<br>${x.name} · ${x.company}</p><div class=line>Utilisation<b>${fmt(v)} / ${fmt(x.qty)} kg</b></div><div class=line>80% comparison<b>${v>=limit?'Reached':'Below 80%'}</b></div><div class=line>Next shipment<b>${fmt(n)} kg</b></div><div class=line>Projected parent balance<b>${fmt(max-n)} kg</b></div><p>Sample draft only. Review the supporting data on the website before applying for the next Step 2. This draft is held until you refresh.</p><div class=row><button onclick="util('${id}')">Edit</button><button class=primary onclick="dlg.close();related('${id}');activeCaseTab=3;caseDetail()">View Portal tab</button></div>`)
- caseDetail()
+ const x={...p,s:2,t:5,id:num,qty:document.querySelector('#newKg').valueAsNumber,file:'',noc:'',days:0,events:['Case file created'],localDraft:true}
+ data.push(x);parents.splice(parents.lastIndexOf(shipments(p).at(-2)||p)+1,0,x)
+ dlg.close();caseHidden=false;related(num);render()
  }
 }
-
+function chooseParent(){
+ const ps=data.filter(p=>p.s===1&&p.t>=6&&availableFor(p)>0&&(!company.selectedIndex||company.value===p.company))
+ show('New case',`<button onclick="show('Step 1','<p>Step 1 case creation is a preview.</p>')">Create Step 1</button><p><b>Create Step 2</b> · Select an approved parent</p>`+ps.map(p=>`<button onclick="nextCase('${p.id}')">#${p.id} · ${p.name} · ${fmt(availableFor(p))} kg available</button>`).join(''))
+}
+function goApply(id){
+ const r=byId(id),prev=priorFor(r)
+ activeCaseTab=3;caseDetail()
+ if(r.qty>availableFor(parentOf(r)))return show('Check balance','<p>Insufficient available quantity. This case stays in drafts.</p>')
+ if(prev&&!prev.utilDone)return utilFormFor(r,prev)
+ continueApply(r,prev)
+}
+function utilFormFor(r,prev){
+ const min=prev.qty*.8
+ r.invoices??=[]
+ show('80% utilisation · #'+prev.id,`<p>Applying for #${r.id} · ${fmt(r.qty)} kg. Enter utilisation for the previous approved shipment, <b>#${prev.id} · ${fmt(prev.qty)} kg</b>.</p>
+ <form id=utilForm><label>Quantity utilised (kg)<input id=uQty type=number step=0.001 min="${min}" max="${prev.qty}" value="${r.utilQty??min}" required></label>
+ <small>80% of ${fmt(prev.qty)} kg = ${fmt(min)} kg</small>
+ <p><b>Supporting invoices</b> · Attach each invoice separately or select several files together.</p>
+ <input type=file multiple id=invoiceFiles aria-label="Attach invoices"><button type=button id=sampleInv>+ Add sample invoice</button>
+ <div id=invList></div><button class=primary id=finishUtil disabled>Submit utilisation &amp; continue</button>
+ <p class=muted>Demo only. Files remain in this tab. No CDSCO submission.</p></form>`)
+ const f=document.querySelector('#utilForm'),field=f.querySelector('#uQty')
+ field.oninput=()=>r.utilQty=field.value
+ function paint(){
+ f.querySelector('#invList').innerHTML=r.invoices.map((x,i)=>`<div class="line row"><span>${esc(x.name)}</span><button type=button data-n="${i}">Remove</button></div>`).join('')
+ f.querySelectorAll('[data-n]').forEach(el=>el.onclick=()=>{r.invoices.splice(+el.dataset.n,1);paint()})
+ f.querySelector('#finishUtil').disabled=!r.invoices.length
+ }
+ f.querySelector('#sampleInv').onclick=()=>{r.seq=(r.seq||0)+1;r.invoices.push({name:'Demo invoice '+prev.id+'-'+r.seq+'.pdf'});paint()}
+ f.querySelector('#invoiceFiles').onchange=e=>{for(const x of e.target.files)if(!r.invoices.some(y=>x.name===y.name&&x.size===y.size))r.invoices.push(x);e.target.value='';paint()}
+ f.onsubmit=e=>{e.preventDefault();if(!r.invoices.length)return
+ prev.utilDone=true;prev.utilQty=field.valueAsNumber;prev.evidence=[...r.invoices]
+ prev.events??=[];prev.events.unshift('80% utilisation submitted · '+fmt(prev.utilQty)+' kg · '+r.invoices.length+' invoice(s)')
+ r.events.unshift('Utilisation completed for #'+prev.id);caseDetail();continueApply(r,prev)}
+ paint()
+}
+function continueApply(r,prev){
+ show('Continue Step 2 · #'+r.id,`<p class=callout>${prev?'✓ Utilisation completed for #'+prev.id+'. Proceed immediately.':'First shipment. No previous utilisation is required.'}</p><p>${r.name} · ${fmt(r.qty)} kg<br>Parent #${parentOf(r).id} · ${fmt(availableFor(parentOf(r))-r.qty)} kg available after submission</p><button class=primary id=submitShipment>Submit Step 2 in demo</button><p class=muted>Only the sample tracker changes. Refresh to reset.</p>`)
+ document.querySelector('#submitShipment').onclick=()=>{
+ if(!isDraft(r)||availableFor(parentOf(r))<r.qty)return
+ r.file='DUALUSE/STEP2/2026/'+r.id;r.t=2;r.localDraft=false;r.days=0;r.events.unshift('Step 2 submitted in demo')
+ data.filter(x=>x.i===r.i).forEach(x=>x.pending+=r.qty)
+ dlg.close();showCases();render()
+ }
+}
+const downloads=[],copied=new Map()
+function listFiles(fs){
+ for(const file of fs)if(!downloads.some(x=>x.name===file.name&&x.lastModified===file.lastModified&&x.size===file.size))downloads.push(file)
+ downloads.sort((a,b)=>b.lastModified-a.lastModified);caseDetail()
+}
+function assign(i,tab){
+ const key=selectedCase+'/'+tab
+ const set=copied.get(key)||new Set();set.add(downloads[i]);copied.set(key,set);activeCaseTab=tab;caseDetail()
+}
+function dropFiles(e,tab){
+ e.preventDefault();const i=e.dataTransfer.getData('application/x-noc-index')
+ if(i!==''&&downloads[+i])assign(+i,tab)
+ else if(e.dataTransfer.files.length){
+ const files=Array.from(e.dataTransfer.files);listFiles(files)
+ for(const f of files)assign(downloads.findIndex(x=>x.name===f.name&&x.lastModified===f.lastModified&&x.size===f.size),tab)
+ }
+}
+function localPanel(){
+ return `<div class="bar row spread"><b>Downloads on this PC</b><label class=fileBtn>Choose files<input hidden multiple type=file onchange="listFiles(this.files)"></label></div>
+ <div class=dropZone ondragover="event.preventDefault()" ondrop="event.preventDefault();listFiles(event.dataTransfer.files)">Drag files here from Downloads or choose files from your computer. Drag a listed file onto Ready Docs or Shipper Docs to copy it. Files remain local until refresh.</div>`+downloads.map((f,i)=>`<div draggable=true ondragstart="event.dataTransfer.setData('application/x-noc-index','${i}')" class="docrow localFile"><span>⠿ ${esc(f.name)}<small>${new Date(f.lastModified).toLocaleString()}</small></span><button onclick="assign(${i},0)">Ready Docs</button><button onclick="assign(${i},1)">Shipper Docs</button></div>`).join('')
+}
+function addedFiles(r,tab){
+ return [...(copied.get(r.id+'/'+tab)||[])].map(f=>`<div class=docrow>✓ ${esc(f.name)} <small>Copied from Downloads · This session</small></div>`).join('')
+}
+const trackingView=document.createElement('div');trackingView.id='trackingView';trackingView.hidden=true;document.querySelector('main').append(trackingView)
+let trackingStep=0,trackingStatus=-1,visibleChecks=[]
+function trackRender(){
+ const list=parents.filter(r=>(!company.selectedIndex||company.value===r.company)&&(!trackingStep||r.s===trackingStep)&&(trackingStatus<0||r.t===trackingStatus)&&[r.company,r.id,r.name,r.file,r.noc].join(' ').toLowerCase().includes(q.value.trim().toLowerCase()))
+ visibleChecks=list.filter(r=>r.file)
+ trackingView.innerHTML=`<div class="row spread"><div><h1>Tracking</h1><div class=sub>Choose individual applications or shipments for a sample status check.</div></div><div class=row><button onclick="chosenCases.clear();trackRender()">Clear selection</button><button id=checkChosen class=primary onclick="batchPreview()">Check selected</button></div></div>
+ <div class="panel trackingPanel"><div class="bar row"><select aria-label="Filter step" onchange="trackingStep=this.selectedIndex;trackRender()">${['All steps','Step 1','Step 2'].map((a,i)=>`<option ${i===trackingStep?'selected':''}>${a}</option>`).join('')}</select>
+ <select aria-label="Filter status" onchange="trackingStatus=this.selectedIndex-1;trackRender()">${['All statuses',...reasons].map((a,i)=>`<option ${i===trackingStatus+1?'selected':''}>${a}</option>`).join('')}</select>
+ <small>${list.length} visible · Drafts need a file number before checking</small><small id=selSummary style="margin-left:auto"></small></div>
+ <table><thead><tr><th><label><input id=allChecks type=checkbox onchange="selectVisible(this.checked)"> All visible</label></th><th>Case</th><th>Product / Company</th><th>Step</th><th>File number</th><th>Status</th><th></th></tr></thead><tbody>${list.map(r=>`<tr onclick="if(!event.target.closest('input,button'))this.querySelector('input')?.click()"><td>${checkBox(r)||'—'}</td><td>#${r.id}</td><td><b>${r.name}</b><small>${r.company}</small></td><td>Step ${r.s}</td><td>${r.file||'Draft'}</td><td>${badge(r)}</td><td><button class=act onclick="openLinked('${r.id}')">Open case</button></td></tr>`).join('')||'<tr><td colspan=7>No matching cases</td></tr>'}</tbody></table></div>`
+ updateTrack()
+}
+function updateTrack(){
+ const n=visibleChecks.filter(r=>chosenCases.has(r.id)).length,b=document.querySelector('#checkChosen'),a=document.querySelector('#allChecks')
+ b.textContent='Check selected ('+chosenCases.size+')';b.disabled=!chosenCases.size
+ a.disabled=!visibleChecks.length;a.checked=!!n&&n===visibleChecks.length;a.indeterminate=!!n&&n<visibleChecks.length
+ document.querySelector('#selSummary').textContent=n+' selected here · '+(chosenCases.size-n)+' hidden'
+}
+function selectVisible(on){visibleChecks.forEach(r=>on?chosenCases.add(r.id):chosenCases.delete(r.id));trackRender()}
 function toggleFiles(){
  caseHidden=!caseHidden
  document.querySelector('.split').classList.toggle('hiddenFiles',caseHidden)
@@ -183,7 +267,7 @@ function downloadPanel(r){
  if(r.t===0||r.t===3)files.push('Query notice')
  if(r.t===1)files.push('Rejection notice')
  if(r.t>=6)files.push('Approved NOC')
- return '<div class="dochead row spread"><b>Case downloads</b><small>Sample PDFs only</small></div>'+ (files.map((name,i)=>`<div class=docrow><span class=docnum>PDF</span><div><b>${name}</b><small>Case #${r.id} · ${r.name}</small></div><button style="margin-left:auto" onclick="saveSample('${name}')">${icon('download')} Download</button></div>`).join('')||'<div class=bar>No downloads yet. This application has not been submitted.</div>')+'<p class="bar muted">These examples use fictional data. No files are fetched from CDSCO.</p>'
+ return '<div class="dochead row spread"><b>Sample portal files</b><small>Sample PDFs only</small></div>'+ (files.map((name,i)=>`<div class=docrow><span class=docnum>PDF</span><div><b>${name}</b><small>Case #${r.id} · ${r.name}</small></div><button style="margin-left:auto" onclick="saveSample('${name}')">${icon('download')} Download</button></div>`).join('')||'<div class=bar>No downloads yet. This application has not been submitted.</div>')+'<p class="bar muted">These examples use fictional data. No files are fetched from CDSCO.</p>'
 }
 function saveSample(name){
  const r=byId(selectedCase)
@@ -197,30 +281,33 @@ function saveSample(name){
 }
 
 function caseDetail(){
- let r=byId(selectedCase),other=data.find(x=>x.i===r.i&&x.s!==r.s),docs=docsets[r.s],ready=r.id==='29.1'?4:r.t===4?5:docs.length,available=r.total-r.used-r.pending,submitted=![4,5].includes(r.t),date=new Date(Date.UTC(2026,11,20-r.days)).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}),id=data.indexOf(r)
- let actionName=r.t===7?'Downloads':action(r)
- let info=r.t===0?(r.id==='29.1'?'Query raised · Clarify the batch number on the certificate of analysis and attach a corrected copy.':'Query raised · Review the authority’s request before preparing a response.'):r.t===7&&r.total?`Step 1 balance · ${fmt(available)} kg available, ${fmt(r.pending)} kg pending, ${fmt(r.used)} kg used.`:r.t===4?'Complete the missing documents before applying.':reasons[r.t]+' · '+actionName
+ let r=byId(selectedCase),other=data.find(x=>x.i===r.i&&x.s!==r.s),docs=docsets[r.s],ready=r.localDraft?0:r.id==='29.1'?4:r.t===4?5:docs.length,available=r.total-r.used-r.pending,submitted=![4,5].includes(r.t),date=new Date(Date.UTC(2026,11,20-r.days)).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}),id=data.indexOf(r)
+ let actionName=isDraft(r)?'Apply Step 2':r.t===7?'Downloads':action(r)
+ let info=isDraft(r)?'Draft · Prepare documents now and apply later. No balance reserved.':r.t===0?(r.id==='29.1'?'Query raised · Clarify the batch number on the certificate of analysis and attach a corrected copy.':'Query raised · Review the authority’s request before preparing a response.'):r.t===7&&r.total?`Step 1 balance · ${fmt(available)} kg available, ${fmt(r.pending)} kg pending, ${fmt(r.used)} kg used.`:r.t===4?'Complete the missing documents before applying.':reasons[r.t]+' · '+actionName
  let content='',items=activeCaseTab===1?(r.s===1?['Sales contract','Product specification','Manufacturer flowchart']:['Shipper invoice','Certificate of analysis','Label artwork','Bill of Entry']):docs
  if(activeCaseTab<2){
  content=`<div class="row spread dochead"><b>${activeCaseTab?'Original files':r.s===1?'Step 1 checklist':'Shipment checklist'}</b><div class=row>${activeCaseTab?'<small>Sample files</small>':`<small>${ready} of ${docs.length} ready</small><div class=track style="margin:0"><i style="width:${100*ready/docs.length}%"></i></div>`}</div></div>`
- content+=items.map((x,i)=>{let flag=!activeCaseTab&&r.id==='29.1'&&i===2,missing=!activeCaseTab&&r.t===4&&i>=ready;return `<div class=docrow><span class=docnum>${String(i+1).padStart(2,'0')}</span><b>${x}${activeCaseTab?'.pdf':''}</b><span class=pill style="${palette(flag?0:missing?2:6)}">${flag?'In query':missing?'Missing':activeCaseTab?'Original':'Ready'}</span><button onclick="sampleFile('${x}',${flag},${missing})">${missing?'Prepare':flag?'Review':'Preview'}</button></div>`}).join('')}
- else if(activeCaseTab===2)content=downloadPanel(r)
+ content+=items.map((x,i)=>{let flag=!activeCaseTab&&r.id==='29.1'&&i===2,missing=!activeCaseTab&&(r.t===4||r.localDraft)&&i>=ready;return `<div class=docrow><span class=docnum>${String(i+1).padStart(2,'0')}</span><b>${x}${activeCaseTab?'.pdf':''}</b><span class=pill style="${palette(flag?0:missing?2:6)}">${flag?'In query':missing?'Missing':activeCaseTab?'Original':'Ready'}</span><button onclick="sampleFile('${x}',${flag},${missing})">${missing?'Prepare':flag?'Review':'Preview'}</button></div>`}).join('')}
+ else if(activeCaseTab===2)content=localPanel()+downloadPanel(r)
+ else if(activeCaseTab===3&&isDraft(r))content=`<div class=bar><h2>Step 2 application</h2><p class=note>Draft only · No quantity reserved. The demo checks previous utilisation when you click Apply Step 2.</p><button class=primary onclick="goApply('${r.id}')">Apply Step 2</button></div>`
  else if(activeCaseTab===3)content='<div class="bar muted">Portal details and next action for this application. Sample data only.</div>'+[['Application file',r.file||'Awaiting submission'],['NOC number',r.noc||'Awaiting approval'],['Current status',reasons[r.t]],['Pending days',groups[1](r)?r.days+' days':'—']].map(x=>`<div class="docrow spread">${x[0]}<b>${x[1]}</b></div>`).join('')+`<div class=bar><button onclick="detail(${id})">Review next action</button></div>`
- else content='<div class="bar muted">Recent case events, newest first</div>'+[reasons[r.t],...(submitted?['Application submitted · '+date]:[]),'Case created · '+r.company].map(x=>`<div class=docrow>${icon('clock')}${x}</div>`).join('')
- document.getElementById('casePanel').innerHTML=`<div class=caseInfo><div class="row spread"><div><div class=row><b>Case #${r.id}</b><span class=step>Step ${r.s}</span>${badge(r)}</div><h2>${r.name}</h2><div class=muted>${r.company}</div></div><div class=row>${other&&(r.s===2||shipments(r).length===1)?`<button class=linkcase onclick="related('${other.id}')">${r.s===1?'Shipment':'Parent'} #${other.id} →</button>`:''}<button class=primary onclick="${r.t===7||r.t===6?"activeCaseTab=2;caseDetail()":'detail('+id+')'}">${actionName}</button></div></div>
+ else content='<div class="bar muted">Recent case events, newest first</div>'+[reasons[r.t],...(r.events||[]),...(submitted?['Application submitted · '+date]:[]),'Case created · '+r.company].map(x=>`<div class=docrow>${icon('clock')}${x}</div>`).join('')
+ document.getElementById('casePanel').innerHTML=`<div class=caseInfo><div class="row spread"><div><div class=row><b>Case #${r.id}</b><span class=step>Step ${r.s}</span>${badge(r)}</div><h2>${r.name}</h2><div class=muted>${r.company}</div></div><div class=row>${other&&(r.s===2||shipments(r).length===1)?`<button class=linkcase onclick="related('${other.id}')">${r.s===1?'Shipment':'Parent'} #${other.id} →</button>`:''}<button class=primary onclick="${isDraft(r)?"goApply('"+r.id+"')":r.t===7||r.t===6?"activeCaseTab=2;caseDetail()":'detail('+id+')'}">${actionName}</button></div></div>
  <div class=meta>${[['Quantity',fmt(r.qty)+' kg'],[submitted?'Submitted':'Created',date],['File number',r.file||'—'],[r.s===1?'NOC number':'Parent NOC',(r.s===1?r.noc:other?.noc)||'—']].map(x=>`<div><small>${x[0]}</small><b>${x[1]}</b></div>`).join('')}</div>
- <div class=tabs>${['Ready Docs','Shipper Docs','Download','Portal','History'].map((x,i)=>`<button class="${activeCaseTab===i?'picked':''}" onclick="activeCaseTab=${i};caseDetail()">${icon(['logo','folder','download','grid','clock'][i])}${x}</button>`).join('')}</div></div>
- ${shipPanel(r)}${r.s===1&&shipments(r).length?'':`<div class="call ${r.t===0?'':'good'}">${info}</div>`}${activeCaseTab===3&&drafts.has(r.id)?`<div class="bar callout">Utilisation draft · ${fmt(drafts.get(r.id).used)} kg utilised · ${fmt(drafts.get(r.id).next)} kg proposed · Not submitted</div>`:''}${content}<div class="casefoot row spread"><small>Demo case · No live submissions</small><button onclick="show('Case files','<p>Sample folder for case #${r.id}. Original documents and prepared PDFs are kept separately.</p>')">${icon('folder')} Case folder</button></div>`
+ <div class=tabs>${['Ready Docs','Shipper Docs','Download','Portal','History'].map((x,i)=>`<button class="${activeCaseTab===i?'picked':''}" ondragover="if(${i}<2)event.preventDefault()" ondrop="if(${i}<2)dropFiles(event,${i})" onclick="activeCaseTab=${i};caseDetail()">${icon(['logo','folder','download','grid','clock'][i])}${x}</button>`).join('')}</div></div>
+ ${shipPanel(r)}${r.s===1&&shipments(r).length?'':`<div class="call ${r.t===0?'':'good'}">${info}</div>`}${activeCaseTab<2?addedFiles(r,activeCaseTab):''}${content}<div class="casefoot row spread"><small>Demo case · No live submissions</small><button onclick="show('Case files','<p>Sample folder for case #${r.id}. Original documents and prepared PDFs are kept separately.</p>')">${icon('folder')} Case folder</button></div>`
 }
 function sampleFile(x,flag,missing){let r=byId(selectedCase);show(x,'<p>Case #'+r.id+' · '+r.name+' · '+fmt(r.qty)+' kg</p><p>'+(missing?'Prepare this document before submission.':flag?'Check the batch number against the shipment label before attaching a corrected certificate.':'Sample document reference. No customer file is attached.')+'</p>')}
 function route(){
  const [routeName,id]=location.hash.slice(1).split('/'),on=routeName==='applications'
- appView.hidden=!on;dash.hidden=on
- document.querySelectorAll('.nav').forEach((b,i)=>b.classList.toggle('active',i===(on?1:0)))
+ const tr=routeName==='tracking'
+ trackingView.hidden=!tr;appView.hidden=!on;dash.hidden=on||tr
+ if(tr)trackRender()
+ document.querySelectorAll('.nav').forEach((b,i)=>b.classList.toggle('active',i===(on?1:tr?2:0)))
  if(on){q.value='';caseStep=0;activeCaseTab=0;selectedCase=byId(id)?.id||'33';expanded.add(byId(selectedCase).i);showCases()}else render()
 }
-q.addEventListener('input',()=>{if(!appView.hidden)showCases()})
-company.addEventListener('change',()=>{if(!appView.hidden)showCases()})
+q.addEventListener('input',()=>{if(!appView.hidden)showCases();if(!trackingView.hidden)trackRender()})
+company.addEventListener('change',()=>{if(!appView.hidden)showCases();if(!trackingView.hidden)trackRender()})
 window.addEventListener('hashchange',route);route()
 </script>
 
@@ -280,3 +367,6 @@ window.addEventListener('resize',syncHeader);syncHeader()
 .shipLeaf{position:relative;padding:0 0 7px}.kids:before{display:none}.shipLeaf:before{content:'';position:absolute;left:-15px;top:0;width:15px;height:50%;border-left:2px solid #bf9d62;border-bottom:2px solid #bf9d62;border-radius:0 0 0 7px}.shipLeaf:not(:last-child):after{content:'';position:absolute;left:-15px;top:45%;bottom:0;border-left:2px solid #bf9d62}.shipLeaf>.pick{right:8px;bottom:14px}.shipLeaf small{padding-right:18px}.kids{padding-bottom:1px}.branch .caseItem small{padding-right:18px}.branch .caseItem.child small{font-size:11px}.shipbox{margin:14px 20px;background:#fcf9f2;border:1px solid #e6d6bb;padding:12px 15px;border-radius:8px;color:var(--tone);font-size:13px}.balanceBar{display:flex;height:6px;overflow:hidden;border-radius:6px;background:#e7e2da;margin:10px 0 6px}.balanceBar i{background:#365677}.balanceBar i+i{background:#c39c55}.ships{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.ships button{padding:6px 9px;font-size:12px}.ships .here{color:white;background:var(--tone)}#utilForm label{display:block;margin:16px 0 6px;font-weight:600}#utilForm input{display:block;margin-top:7px;width:100%;cursor:text}#utilForm button{margin-top:20px}.callout{padding:12px;background:#f7efdc;border-radius:8px;line-height:1.5}#ratio{font-size:13px}.caseList{height:700px}.pick:focus-visible{outline:2px solid var(--gold)}
 </style>
 <style>.cards .card.featured{box-shadow:none;border-color:var(--tone);border-top-color:var(--gold)}.cards .card.featured .ct{color:#ffedce}.cards .card.featured:hover{box-shadow:0 0 0 1px var(--gold)}</style>
+<style>
+#trackingView{padding:24px 28px}.trackingPanel{margin-top:20px;max-height:calc(100vh - 190px);overflow:auto}.trackingPanel .bar,.trackingPanel thead{position:sticky;top:0;z-index:1;background:white}.trackingPanel thead{top:72px}.trackingPanel input{accent-color:var(--tone);width:17px;height:17px;vertical-align:middle}.trackingPanel tr:has(input:checked){background:#f6efdf}#dlg{max-height:88vh;overflow:auto}.fileBtn,.dropZone{padding:12px;border:1px dashed var(--gold);border-radius:8px;font-size:13px}.fileBtn{cursor:pointer;color:white;background:var(--tone);border:none}.dropZone{margin:0 20px 12px;background:#fbf7ef;line-height:1.55}.localFile{cursor:grab}.localFile span{flex:1;overflow-wrap:anywhere}#invList span{overflow-wrap:anywhere}.trackingPanel tr td:first-child{padding-left:21px}.trackingPanel #allChecks{margin:0}
+</style>
