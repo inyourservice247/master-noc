@@ -68,6 +68,10 @@ toggleButton.onclick=()=>sidebarState(!document.body.classList.contains('compact
 <style>
 #applications[hidden],.content[hidden]{display:none!important}
 #applications{padding:23px 26px}.split{display:grid;grid-template-columns:282px minmax(0,1fr);gap:18px;margin-top:20px}.casehead{padding:17px;border-bottom:1px solid #e5ebf2}.casehead .seg{margin-top:15px}.casehead button{flex:1;justify-content:center}.caseList{overflow:auto;height:650px}.caseItem{display:block;width:100%;text-align:left;border:0;border-radius:0;border-bottom:1px solid #e8edf4;padding:14px 15px;border-left:3px solid transparent}.caseItem.child{padding-left:28px;background:#fafbfd}.caseItem.current,.caseItem:hover{background:#e9f6f4;border-left-color:#118579}.caseItem strong{display:block;margin:6px 0;font-size:14px}.caseItem small{font-size:11px}.caseItem .pill{font-size:10px;padding:3px 6px}.caseItem .row{font-size:12px;font-weight:600;color:#496278}.caseItem.child .row{color:#6954a2}.caseInfo{padding:20px 21px 0}.caseInfo h2{font-size:22px;margin:9px 0 4px}.meta{display:grid;grid-template-columns:1fr 1fr 1.5fr 1fr;gap:12px;padding:15px;background:#f5f8fb;border-radius:9px;margin:17px 0 12px}.meta b{display:block;margin-top:5px;font-size:13px;overflow-wrap:anywhere}.linkcase{color:#08796e;font-size:13px;font-weight:600}.tabs{display:flex;gap:18px;border-bottom:1px solid #dfe6ed}.tabs button{padding:13px 0;background:none;border:none;border-radius:0;font-weight:600;color:#6b7a90;font-size:13px;border-bottom:3px solid transparent}.tabs .picked{color:#08796e;border-color:#08796e}.docrow{padding:11px 21px;border-top:1px solid #edf0f4;display:flex;align-items:center;gap:13px;font-size:13px}.docrow .pill{margin-left:auto}.docrow button{min-width:84px;padding:6px 9px;justify-content:center;font-size:12px}.docnum{background:#f2f5fa;color:#637890;border-radius:6px;padding:6px 8px;font-weight:600;font-size:11px}.docrow small{display:block;margin-top:3px}.dochead{padding:15px 21px}.dochead .track{width:130px}.call{padding:12px 16px;margin:14px 20px;background:#fff2f2;color:#9f3040;border-radius:8px;font-size:13px;line-height:1.5}.call.good{background:#eaf7f4;color:#106a61}.caseInfo .primary{font-size:13px}.caseInfo .muted{font-size:13px}.casefoot{padding:14px 21px;background:#fafbfd;border-top:1px solid #edf0f4}.casefoot button{font-size:12px}@media(max-width:1250px){.split{grid-template-columns:240px minmax(0,1fr);gap:12px}#applications{padding:16px}.caseInfo{padding:15px 14px 0}.tabs{gap:11px}.meta{gap:6px}.meta b{font-size:12px}}
+
+.split{grid-template-columns:302px minmax(0,1fr)}.hiddenFiles{grid-template-columns:46px minmax(0,1fr)}.hiddenFiles .casehead,.hiddenFiles .caseList,.reopen{display:none}.hiddenFiles .reopen{display:flex;flex-direction:column;align-items:center;border:none;width:100%;padding:16px 0;gap:15px;color:#721d39;font-size:18px}.reopen span{writing-mode:vertical-rl;font-size:14px;font-weight:600}.casehead .fold{flex:none;margin-left:auto;font-size:19px;padding:0 9px;color:#721d39}
+.branch{border-bottom:1px solid #e5ebf2;position:relative}.branch .caseItem{border-bottom:0;padding:13px 12px 12px 43px}.branch .caseItem strong{font-size:15px}.branch .caseItem .row{justify-content:space-between}.folderBtn{position:absolute;top:12px;left:8px;padding:5px;color:#862749;border:0;background:transparent;gap:1px}.folderBtn svg{width:17px}.folderBtn:disabled{opacity:.45}.caret{font-size:15px;line-height:15px}.branch.open .caret{transform:rotate(90deg)}.kids{padding:2px 10px 10px 34px;background:#fbfafc;position:relative}.kids:before{content:'';position:absolute;left:20px;top:0;height:50%;width:14px;border-left:2px solid #cda6b4;border-bottom:2px solid #cda6b4;border-radius:0 0 0 9px}.kids .caseItem.child{background:#f4eef3;border:1px solid #ecdee8;border-radius:9px;padding:11px}.kids .caseItem.current,.kids .caseItem:hover{background:#e5f6f2;border-color:#68b8ac}.kids small{display:block;margin-top:6px;color:#506579}.caseItem .pill{font-size:10px}.caseItem .row{gap:4px}.branch.open .folderBtn{color:#08796e}.branch .caseItem small{display:block}
+@media(max-width:1250px){.split:not(.hiddenFiles){grid-template-columns:275px minmax(0,1fr)}.tabs{flex-wrap:wrap}.caseInfo>.row{flex-wrap:wrap}}
 </style>
 <script>
 const appView=document.createElement('div');appView.id='applications';appView.hidden=true;document.querySelector('main').append(appView)
@@ -75,16 +79,37 @@ const dash=document.querySelector('.content'),byId=id=>data.find(x=>x.id==id),ba
 let selectedCase='29',caseStep=0,tabIndex=0
 const docsets=[[],['Cover letter / IRF','Sales contract','Legal undertaking','End-use flowchart','FSSAI licence','Technical literature','Previous quantity reconciliation','Declaration letter'],['Covering letter','Product label','Certificate of analysis','Invoice','Bill of Entry']]
 const parents=data.slice().sort((a,b)=>a.i-b.i||a.s-b.s)
+let caseHidden=false
+const expanded=new Set([0])
+function toggleFiles(){
+ caseHidden=!caseHidden
+ document.querySelector('.split').classList.toggle('hiddenFiles',caseHidden)
+ if(!caseHidden)document.querySelector('.current')?.scrollIntoView({block:'nearest'})
+}
+function toggleParent(i){
+ const list=document.querySelector('.caseList'),pos=list.scrollTop
+ if(expanded.has(i))expanded.delete(i);else expanded.add(i)
+ showCases();document.querySelector('.caseList').scrollTop=pos
+}
+function tree(rows){
+ return rows.map(r=>{
+ const kids=rows.filter(x=>x.s===2&&x.i===r.i),nest=r.s===2&&rows.some(x=>x.s===1&&x.i===r.i)
+ const child=x=>`<button class="caseItem child ${selectedCase===x.id?'current':''}" onclick="openCase('${x.id}')"><div class=row><b>Step 2 · #${x.id}</b>${badge(x)}</div><small>${fmt(x.qty)} kg · Shipment for #${x.id.split('.')[0]}</small></button>`
+ if(nest)return ''
+ const open=kids.length&&expanded.has(r.i)
+ return `<div class="branch ${open?'open':''}"><button class=folderBtn ${kids.length?'':'disabled'} aria-expanded="${!!open}" aria-label="Toggle shipments for #${r.id}" title="${open?'Hide':'Show'} shipments" onclick="toggleParent(${r.i})"><span class=caret>${kids.length?'›':''}</span>${icon('folder')}</button><button class="caseItem ${selectedCase===r.id?'current':''}" onclick="openCase('${r.id}')"><div class=row><b>#${r.id} · Step ${r.s}</b>${badge(r)}</div><strong>${r.name}</strong><small>${r.company} · ${fmt(r.qty)} kg</small>${kids.length?`<small style="color:#852849;margin-top:5px">${kids.length} shipment${kids.length>1?'s':''}</small>`:r.s===2?'<small>Parent #'+r.id.split('.')[0]+'</small>':''}</button>${open?'<div class=kids>'+kids.map(child).join('')+'</div>':''}</div>`
+ }).join('')
+}
 function showCases(){
  let rows=parents.filter(r=>(!company.selectedIndex||r.company===company.value)&&(!caseStep||caseStep===r.s)&&[r.id,r.name,r.company,r.file,r.noc].join(' ').toLowerCase().includes(q.value.trim().toLowerCase()))
  if(!rows.some(r=>r.id===selectedCase)&&rows.length){selectedCase=rows[0].id;tabIndex=0}
  appView.innerHTML=`<div class="row spread"><div><h1>Applications</h1><div class=sub>Case files, documents and portal actions</div></div><button class=primary onclick="tools('New case')">${icon('plus')} New case</button></div>
- <div class=split><div class=panel><div class=casehead><div class="row spread"><h2>Case files</h2><span class=count>${rows.length}</span></div><div class=seg>${['All','Step 1','Step 2'].map((x,i)=>`<button class="${caseStep===i?'sel':''}" onclick="caseStep=${i};showCases()">${x}</button>`).join('')}</div></div><div class=caseList style="position:relative">${rows.map(r=>`<button id="case-${r.id}" onclick="openCase('${r.id}')" class="caseItem ${r.s===2?'child':''} ${selectedCase===r.id?'current':''}"><div class="row spread"><span>${r.s===2?'↳ ':''}#${r.id} · Step ${r.s}</span>${badge(r)}</div><strong>${r.name}</strong><small>${r.company} · ${fmt(r.qty)} kg</small></button>`).join('')||'<p class=bar>No matching cases</p>'}</div></div><div class=panel id=casePanel></div></div>`
- if(rows.length){caseDetail();let a=document.querySelector('.current');if(a.offsetTop>590)a.parentNode.scrollTop=a.offsetTop-80}
+ <div class="split ${caseHidden?'hiddenFiles':''}"><div class=panel><button class=reopen onclick="toggleFiles()" title="Show case files" aria-label="Show case files">${icon('folder')}<span>Case files</span> »</button><div class=casehead><div class="row"><h2>Case files</h2><span class=count>${rows.length}</span><button class=fold onclick="toggleFiles()" title="Hide case files" aria-label="Hide case files">«</button></div><div class=seg>${['All','Step 1','Step 2'].map((x,i)=>`<button class="${caseStep===i?'sel':''}" onclick="caseStep=${i};showCases()">${x}</button>`).join('')}</div></div><div class=caseList style="position:relative">${tree(rows)||'<p class=bar>No matching cases</p>'}</div></div><div class=panel id=casePanel></div></div>`
+ if(rows.length){caseDetail();let a=document.querySelector('.current');if(a&&a.offsetTop>590)a.parentNode.scrollTop=a.offsetTop-80}
  else document.getElementById('casePanel').innerHTML='<p class=bar>Clear the search or change the step filter.</p>'
 }
-function openCase(id){let old=document.querySelector('.caseList').scrollTop;selectedCase=id;history.replaceState(null,"","#applications/"+id);tabIndex=0;showCases();document.querySelector('.caseList').scrollTop=old}
-function related(id){q.value='';caseStep=0;selectedCase=id;tabIndex=0;showCases();history.replaceState(null,'','#applications/'+id)}
+function openCase(id){expanded.add(byId(id).i);let old=document.querySelector('.caseList').scrollTop;selectedCase=id;history.replaceState(null,"","#applications/"+id);tabIndex=0;showCases();document.querySelector('.caseList').scrollTop=old}
+function related(id){expanded.add(byId(id).i);q.value='';caseStep=0;selectedCase=id;tabIndex=0;showCases();history.replaceState(null,'','#applications/'+id)}
 function caseDetail(){
  let r=byId(selectedCase),other=data.find(x=>x.i===r.i&&x.s!==r.s),docs=docsets[r.s],ready=r.id==='29.1'?4:r.t===4?5:docs.length,available=r.total-r.used-r.pending,submitted=![4,5].includes(r.t),date=new Date(Date.UTC(2026,11,20-r.days)).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}),id=data.indexOf(r)
  let actionName=r.t===7?'View NOC':action(r)
@@ -93,11 +118,11 @@ function caseDetail(){
  if(tabIndex<2){
  content=`<div class="row spread dochead"><b>${tabIndex?'Original files':r.s===1?'Step 1 checklist':'Shipment checklist'}</b><div class=row>${tabIndex?'<small>Sample files</small>':`<small>${ready} of ${docs.length} ready</small><div class=track style="margin:0"><i style="width:${100*ready/docs.length}%"></i></div>`}</div></div>`
  content+=items.map((x,i)=>{let flag=!tabIndex&&r.id==='29.1'&&i===2,missing=!tabIndex&&r.t===4&&i>=ready;return `<div class=docrow><span class=docnum>${String(i+1).padStart(2,'0')}</span><b>${x}${tabIndex?'.pdf':''}</b><span class=pill style="${palette(flag?0:missing?2:6)}">${flag?'In query':missing?'Missing':tabIndex?'Original':'Ready'}</span><button onclick="sampleFile('${x}',${flag},${missing})">${missing?'Prepare':flag?'Review':'Preview'}</button></div>`}).join('')}
- else if(tabIndex===2)content=[['Application file',r.file||'Awaiting submission'],['NOC number',r.noc||'Awaiting approval'],['Current status',reasons[r.t]],['Pending days',groups[1](r)?r.days+' days':'—']].map(x=>`<div class="docrow spread">${x[0]}<b>${x[1]}</b></div>`).join('')+`<div class=bar><button onclick="detail(${id})">Review next action</button></div>`
- else content=[reasons[r.t],...(submitted?['Application submitted · '+date]:[]),'Case created · '+r.company].map(x=>`<div class=docrow>${icon('clock')}${x}</div>`).join('')
+ else if(tabIndex===2)content='<div class="bar muted">Portal details and next action for this application. Sample data only.</div>'+[['Application file',r.file||'Awaiting submission'],['NOC number',r.noc||'Awaiting approval'],['Current status',reasons[r.t]],['Pending days',groups[1](r)?r.days+' days':'—']].map(x=>`<div class="docrow spread">${x[0]}<b>${x[1]}</b></div>`).join('')+`<div class=bar><button onclick="detail(${id})">Review next action</button></div>`
+ else content='<div class="bar muted">Recent case events, newest first</div>'+[reasons[r.t],...(submitted?['Application submitted · '+date]:[]),'Case created · '+r.company].map(x=>`<div class=docrow>${icon('clock')}${x}</div>`).join('')
  document.getElementById('casePanel').innerHTML=`<div class=caseInfo><div class="row spread"><div><div class=row><b>Case #${r.id}</b><span class=step>Step ${r.s}</span>${badge(r)}</div><h2>${r.name}</h2><div class=muted>${r.company}</div></div><div class=row>${other?`<button class=linkcase onclick="related('${other.id}')">${r.s===1?'Shipment':'Parent'} #${other.id} →</button>`:''}<button class=primary onclick="${r.t===7?"sampleFile('Approved NOC',false,false)":'detail('+id+')'}">${actionName}</button></div></div>
  <div class=meta>${[['Quantity',fmt(r.qty)+' kg'],[submitted?'Submitted':'Created',date],['File number',r.file||'—'],[r.s===1?'NOC number':'Parent NOC',(r.s===1?r.noc:other?.noc)||'—']].map(x=>`<div><small>${x[0]}</small><b>${x[1]}</b></div>`).join('')}</div>
- <div class=tabs>${['Ready documents','Shipper documents','Portal','History'].map((x,i)=>`<button class="${tabIndex===i?'picked':''}" onclick="tabIndex=${i};caseDetail()">${x}</button>`).join('')}</div></div>
+ <div class=tabs>${['Ready documents','Shipper documents','CDSCO portal','Case history'].map((x,i)=>`<button class="${tabIndex===i?'picked':''}" onclick="tabIndex=${i};caseDetail()">${x}</button>`).join('')}</div></div>
  <div class="call ${r.t===0?'':'good'}">${info}</div>${content}<div class="casefoot row spread"><small>Demo case · No live submissions</small><button onclick="show('Case files','<p>Sample folder for case #${r.id}. Original documents and prepared PDFs are kept separately.</p>')">${icon('folder')} Case folder</button></div>`
 }
 function sampleFile(x,flag,missing){let r=byId(selectedCase);show(x,'<p>Case #'+r.id+' · '+r.name+' · '+fmt(r.qty)+' kg</p><p>'+(missing?'Prepare this document before submission.':flag?'Check the batch number against the shipment label before attaching a corrected certificate.':'Sample document reference. No customer file is attached.')+'</p>')}
@@ -105,10 +130,11 @@ function route(){
  const [routeName,id]=location.hash.slice(1).split('/'),on=routeName==='applications'
  appView.hidden=!on;dash.hidden=on
  document.querySelectorAll('.nav').forEach((b,i)=>b.classList.toggle('active',i===(on?1:0)))
- if(on){q.value='';caseStep=0;tabIndex=0;selectedCase=byId(id)?.id||'29';showCases()}else render()
+ if(on){q.value='';caseStep=0;tabIndex=0;selectedCase=byId(id)?.id||'29';expanded.add(byId(selectedCase).i);showCases()}else render()
 }
 q.addEventListener('input',()=>{if(!appView.hidden)showCases()})
 company.addEventListener('change',()=>{if(!appView.hidden)showCases()})
 window.addEventListener('hashchange',route);route()
 </script>
+
 
