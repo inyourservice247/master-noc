@@ -10,7 +10,7 @@ Open the dashboard prototype in your browser without signing in. For offline use
 On launch, load accessible companies and saved application records. Calculate pending days, remaining quantities, counts and priorities. Open Needs attention and restore the previous sidebar preference. In production, display the time of the last successful portal check. Opening the dashboard should not initiate a portal session.
 
 ## 02   Navigate and search
-Toggle the maroon sidebar between labelled and icon-only views. Hover for names. Keep the current filters while resizing. The menu provides Dashboard, Applications, Tracking, Tools, Commercial and Settings.
+Toggle the navy sidebar between labelled and icon-only views. Hover for names. Keep the current filters while resizing. The menu provides Dashboard, Applications, Tracking, Tools, Commercial and Settings.
 
 ![Collapsed dashboard](Dashboard-compact.png)
 
@@ -24,8 +24,11 @@ Count each Step 1 parent and Step 2 shipment once, even with multiple products. 
 - Query raised — 5 pending applications requiring a reply.
 - Query replied — 3 pending applications awaiting the authority’s response.
 - Approved — 19 approvals, including downloaded NOCs.
+- Rejected — 1 rejected application. Select the card to review rejections.
 
-Both query counts are already included in Pending. The four remaining records are two incomplete drafts, one ready to apply and one rejection.
+Both query counts are included in Pending. Three drafts remain outside these totals.
+
+Step 2 rows identify their Step 1 parent. Select a shipment to see the linked cases and open either one in Applications.
 
 ## 04   Prioritize applications
 Needs attention highlights work to act on. All applications includes historical and completed records. Show case ID, product, company, applied quantity, step, balance, pending days, reason and action. Selecting a row opens a preview. In production it should open the case workspace.
